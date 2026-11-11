@@ -1,0 +1,95 @@
+name: Build & Package
+
+on:
+  push:
+    branches: [ "**" ]
+  pull_request:
+    branches: [ "**" ]
+
+jobs:
+  build-linux:
+    name: Linux (Ubuntu)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install SDL 1.2 & SDL_ttf dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsdl1.2-dev libsdl-ttf2.0-dev cmake ninja-build
+
+      - name: Configure CMake
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build project
+        run: cmake --build build --config Release
+
+      - name: Package Linux Artifact
+        run: |
+          mkdir -p dist/pendu-linux
+          cp build/pendu dist/pendu-linux/
+          cp -r assets dist/pendu-linux/
+          cp LICENSE OFL.txt README.md dist/pendu-linux/
+          cd dist && tar -czvf ../pendu-linux-x86_64.tar.gz pendu-linux
+
+      - name: Upload Linux Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pendu-linux-x86_64
+          path: pendu-linux-x86_64.tar.gz
+
+  build-windows:
+    name: Windows (MinGW-w64 & Inno Setup)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup MSYS2 MinGW-w64
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-ninja
+            mingw-w64-x86_64-SDL
+            mingw-w64-x86_64-SDL_ttf
+
+      - name: Configure CMake
+        shell: msys2 {0}
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build project
+        shell: msys2 {0}
+        run: cmake --build build --config Release
+
+      - name: Package Windows Portable Zip
+        shell: msys2 {0}
+        run: |
+          mkdir -p dist/pendu-windows
+          cp build/pendu.exe dist/pendu-windows/
+          cp -r assets dist/pendu-windows/
+          cp LICENSE OFL.txt README.md dist/pendu-windows/
+          cmake -DEXECUTABLE="$PWD/build/pendu.exe" -DDESTINATION="$PWD/dist/pendu-windows" -DMINGW_BIN_DIR=/mingw64/bin -P cmake/CopyRuntimeDependencies.cmake
+          cd dist && cmake -E tar cf ../pendu-windows-x64.zip --format=zip pendu-windows
+
+      - name: Build Inno Setup Installer
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          & $iscc 'innosetup/pendu_script.iss'
+
+      - name: Upload Windows Portable Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pendu-windows-x64
+          path: pendu-windows-x64.zip
+
+      - name: Upload Windows Installer Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pendu-installer
+          path: dist/pendu-setup-*.exe
