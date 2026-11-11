@@ -6,12 +6,11 @@
 namespace challenges {
 
 int show_challenge_selection() {
-    renderer::resize(renderer::SCREEN_WIDTH, renderer::SCREEN_HEIGHT);
     bool running = true;
     int selected = 0;
 
     while (running) {
-        SDL_Surface* bg = assets::get_image("connexion_challenge.bmp");
+        SDL_Texture* bg = assets::get_image("connexion_challenge.bmp");
         if (bg) {
             renderer::blit(bg, 0, 0);
         } else {
@@ -19,7 +18,7 @@ int show_challenge_selection() {
         }
 
         // Return button at (30, 515)
-        SDL_Surface* ret = assets::get_image("retour.bmp");
+        SDL_Texture* ret = assets::get_image("retour.bmp");
         if (ret) renderer::blit(ret, 30, 515);
 
         TTF_Font* font_info = assets::font_text(16);
@@ -32,23 +31,23 @@ int show_challenge_selection() {
             if (renderer::handle_common_event(event)) {
                 break;
             }
-            if (event.type == SDL_QUIT) {
+            if (event.type == SDL_EVENT_QUIT) {
                 return 0;
-            } else if (event.type == SDL_KEYDOWN) {
-                if (event.key.keysym.sym == SDLK_ESCAPE) {
+            } else if (event.type == SDL_EVENT_KEY_DOWN) {
+                if (event.key.key == SDLK_ESCAPE) {
                     audio::play_sound(audio::SOUND_CLICK);
                     return 0;
-                } else if (event.key.keysym.sym == SDLK_1 || event.key.keysym.sym == SDLK_KP1) {
+                } else if (event.key.key == SDLK_1 || event.key.key == SDLK_KP_1) {
                     audio::play_sound(audio::SOUND_CLICK);
                     return 1;
-                } else if (event.key.keysym.sym == SDLK_2 || event.key.keysym.sym == SDLK_KP2) {
+                } else if (event.key.key == SDLK_2 || event.key.key == SDLK_KP_2) {
                     audio::play_sound(audio::SOUND_CLICK);
                     return 2;
-                } else if (event.key.keysym.sym == SDLK_3 || event.key.keysym.sym == SDLK_KP3) {
+                } else if (event.key.key == SDLK_3 || event.key.key == SDLK_KP_3) {
                     audio::play_sound(audio::SOUND_CLICK);
                     return 3;
                 }
-            } else if (event.type == SDL_MOUSEBUTTONUP) {
+            } else if (event.type == SDL_EVENT_MOUSE_BUTTON_UP) {
                 int mx = event.button.x;
                 int my = event.button.y;
 

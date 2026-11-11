@@ -103,11 +103,10 @@ void record_challenge_completed(int challenge_id, int score) {
 }
 
 void show_trophies_screen() {
-    renderer::resize(renderer::SCREEN_WIDTH, renderer::SCREEN_HEIGHT);
     bool running = true;
 
     while (running) {
-        SDL_Surface* bg = assets::get_image("trophes_fond.bmp");
+        SDL_Texture* bg = assets::get_image("trophes_fond.bmp");
         if (bg) {
             renderer::blit(bg, 0, 0);
         } else {
@@ -120,8 +119,8 @@ void show_trophies_screen() {
 
         renderer::draw_text_centered(title_font, "SALLE DES TROPHÉES ET EXPLOITS", renderer::COLOR_GOLD, 475, 26);
 
-        SDL_Surface* star_full = assets::get_image("etoile.bmp");
-        SDL_Surface* star_empty = assets::get_image("etoile_vide.bmp");
+        SDL_Texture* star_full = assets::get_image("etoile.bmp");
+        SDL_Texture* star_empty = assets::get_image("etoile_vide.bmp");
 
         int start_y = 88;
         int card_h = 56;
@@ -155,7 +154,7 @@ void show_trophies_screen() {
         }
 
         // Return button at x=30, y=515
-        SDL_Surface* btn_ret = assets::get_image("retour.bmp");
+        SDL_Texture* btn_ret = assets::get_image("retour.bmp");
         if (btn_ret) {
             renderer::blit(btn_ret, 30, 515);
         }
@@ -168,16 +167,16 @@ void show_trophies_screen() {
             if (renderer::handle_common_event(event)) {
                 break;
             }
-            if (event.type == SDL_QUIT) {
+            if (event.type == SDL_EVENT_QUIT) {
                 running = false;
                 break;
-            } else if (event.type == SDL_KEYDOWN) {
-                if (event.key.keysym.sym == SDLK_ESCAPE) {
+            } else if (event.type == SDL_EVENT_KEY_DOWN) {
+                if (event.key.key == SDLK_ESCAPE) {
                     audio::play_sound(audio::SOUND_CLICK);
                     running = false;
                     break;
                 }
-            } else if (event.type == SDL_MOUSEBUTTONUP) {
+            } else if (event.type == SDL_EVENT_MOUSE_BUTTON_UP) {
                 int mx = event.button.x;
                 int my = event.button.y;
                 if (renderer::point_in_rect(mx, my, 30, 515, 68, 68)) {

@@ -49,11 +49,6 @@ std::string codepoint_to_utf8(uint32_t cp) {
     return out;
 }
 
-std::string from_unicode(uint16_t unicode_val) {
-    if (unicode_val == 0) return "";
-    return codepoint_to_utf8(unicode_val);
-}
-
 size_t length(const std::string& str) {
     size_t count = 0;
     const char* p = str.data();

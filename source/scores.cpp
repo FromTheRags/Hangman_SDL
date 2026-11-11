@@ -117,7 +117,6 @@ int add_score(int mode, const std::string& pseudo, int score) {
 }
 
 void show_scores_screen() {
-    renderer::resize(renderer::SCREEN_WIDTH, renderer::SCREEN_HEIGHT);
     int current_mode = 0;
     bool running = true;
 
@@ -132,7 +131,7 @@ void show_scores_screen() {
         auto entries = load_scores(current_mode);
 
         // Draw background
-        SDL_Surface* bg = assets::get_image("scores_fond.bmp");
+        SDL_Texture* bg = assets::get_image("scores_fond.bmp");
         if (bg) {
             renderer::blit(bg, 0, 0);
         } else {
@@ -165,8 +164,8 @@ void show_scores_screen() {
         }
 
         // Navigation buttons
-        SDL_Surface* btn_prev = assets::get_image("retour.bmp");
-        SDL_Surface* btn_next = assets::get_image("avance.bmp");
+        SDL_Texture* btn_prev = assets::get_image("retour.bmp");
+        SDL_Texture* btn_next = assets::get_image("avance.bmp");
         if (btn_prev) renderer::blit(btn_prev, 30, 520);
         if (btn_next) renderer::blit(btn_next, 850, 520);
 
@@ -181,24 +180,24 @@ void show_scores_screen() {
             if (renderer::handle_common_event(event)) {
                 break;
             }
-            if (event.type == SDL_QUIT) {
+            if (event.type == SDL_EVENT_QUIT) {
                 running = false;
                 break;
-            } else if (event.type == SDL_KEYDOWN) {
-                if (event.key.keysym.sym == SDLK_ESCAPE) {
+            } else if (event.type == SDL_EVENT_KEY_DOWN) {
+                if (event.key.key == SDLK_ESCAPE) {
                     audio::play_sound(audio::SOUND_CLICK);
                     running = false;
                     break;
-                } else if (event.key.keysym.sym == SDLK_LEFT) {
+                } else if (event.key.key == SDLK_LEFT) {
                     audio::play_sound(audio::SOUND_CHANGE);
                     current_mode = (current_mode + 3) % 4;
                     break;
-                } else if (event.key.keysym.sym == SDLK_RIGHT) {
+                } else if (event.key.key == SDLK_RIGHT) {
                     audio::play_sound(audio::SOUND_CHANGE);
                     current_mode = (current_mode + 1) % 4;
                     break;
                 }
-            } else if (event.type == SDL_MOUSEBUTTONUP) {
+            } else if (event.type == SDL_EVENT_MOUSE_BUTTON_UP) {
                 int mx = event.button.x;
                 int my = event.button.y;
 

@@ -3,53 +3,29 @@
 
 #include <string>
 
-#if defined(__APPLE__)
-    #include <SDL/SDL.h>
-    #include <SDL/SDL_ttf.h>
-#elif defined(__linux__) || defined(__unix__)
-    #if __has_include(<SDL/SDL.h>)
-        #include <SDL/SDL.h>
-    #else
-        #include <SDL.h>
-    #endif
-    #if __has_include(<SDL/SDL_ttf.h>)
-        #include <SDL/SDL_ttf.h>
-    #else
-        #include <SDL_ttf.h>
-    #endif
-#else
-    #if __has_include(<SDL/SDL.h>)
-        #include <SDL/SDL.h>
-    #else
-        #include <SDL.h>
-    #endif
-    #if __has_include(<SDL/SDL_ttf.h>)
-        #include <SDL/SDL_ttf.h>
-    #else
-        #include <SDL_ttf.h>
-    #endif
-#endif
+#include <SDL3/SDL.h>
+#include <SDL3_ttf/SDL_ttf.h>
 
 namespace assets {
 
-// Locates an asset file across candidate directories
+// Resolves a resource file name against the known asset directories.
 std::string resolve_path(const std::string& filename);
 
-// Loads an image (cached internally; callers should NOT free it)
-SDL_Surface* get_image(const std::string& filename);
+// Loads (and caches) a BMP image as a GPU texture of the main renderer.
+SDL_Texture* get_image(const std::string& filename);
 
-// Loads an image with a specific colorkey (e.g. green 0,255,0 or pink)
-SDL_Surface* get_image_keyed(const std::string& filename, Uint8 r, Uint8 g, Uint8 b);
+// Loads a BMP image as a SDL surface (not cached, caller owns it with SDL_DestroySurface).
+SDL_Surface* load_surface(const std::string& filename);
 
-// Returns a cached TTF font at the given point size
+// Loads (and caches) a font.
 TTF_Font* get_font(const std::string& font_name, int pt_size);
 
-// Standard convenience font getters
+// Shortcuts for the three bundled fonts
 TTF_Font* font_title(int pt_size);
 TTF_Font* font_text(int pt_size);
 TTF_Font* font_bold(int pt_size);
 
-// Cleans up all cached textures and fonts
+// Frees every cached texture and font (call before renderer::shutdown() and TTF_Quit()).
 void clear();
 
 } // namespace assets

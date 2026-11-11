@@ -1,7 +1,8 @@
 # Pendu(view)
 
-Jeu du Pendu moderne et classique développé en C++ avec SDL 1.2 et SDL_ttf.
-Compatible **Linux**, **Windows** (MSVC / MinGW-w64) et les environnements de développement comme **CLion**.
+Jeu du Pendu moderne et classique développé en C++ avec **SDL 3** et **SDL3_ttf** (branche `SDL3`).
+Compatible **Linux** et **Windows** (MinGW-w64), ainsi que les environnements de développement comme **CLion**.
+La version SDL 1.2 reste disponible sur la branche `master`.
 
 ## Fonctionnalités
 
@@ -16,43 +17,51 @@ Compatible **Linux**, **Windows** (MSVC / MinGW-w64) et les environnements de d�
   - Polices sous licence libre : *Bebas Neue* (SIL OFL 1.1) et *DejaVu Sans* (Bitstream Vera / Domaine public).
   - Graphismes et dessins du pendu générés spécifiquement pour le projet.
   - Effets sonores générés en ondes mathématiques pures (WAV standard 16-bit).
-- **Moteur Audio SDL 1.2 natif** : Aucun composant propriétaire externe requis (ni FMOD, ni dépendances non libres).
+- **Moteur Audio SDL 3 natif** (flux audio `SDL_AudioStream`) : aucun composant propriétaire externe requis (ni FMOD, ni dépendances non libres).
+- **Rendu SDL 3** (`SDL_Renderer`, présentation logique avec bandes noires) : fenêtre redimensionnable, plein écran (F11 / Alt+Entrée) et saisie de texte UTF-8 native.
+- **Version affichée** dans le menu principal : numéro de version de l'application et version de SDL utilisée.
 
 ## Compilation
 
 ### Prérequis
 
-- **CMake** (>= 3.16)
-- **Compilateur C++17** (GCC, Clang ou MSVC)
-- **SDL 1.2** (`libsdl1.2-dev`)
-- **SDL_ttf 2.0** (`libsdl-ttf2.0-dev`)
+- **CMake** (>= 3.21)
+- **Compilateur C++17** (GCC ou Clang ; MinGW-w64 sous Windows)
+- **SDL 3** (>= 3.2) et **SDL3_ttf** (>= 3.2)
 
 ### Sous Linux (Ubuntu / Debian)
 
-```bash
-sudo apt-get update
-sudo apt-get install -y libsdl1.2-dev libsdl-ttf2.0-dev cmake ninja-build g++
+SDL 3 et SDL3_ttf doivent être installés (paquets de votre distribution s'ils existent, sinon compilés
+depuis les sources, voir `.github/workflows/build.yml` pour un exemple). Si leur préfixe d'installation n'est
+pas standard, ajoutez `-DCMAKE_PREFIX_PATH=/chemin/vers/sdl3`.
 
+```bash
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ./build/pendu
 ```
 
-### Sous Windows (CLion / Visual Studio / MSVC)
+### Sous Windows (CLion / MinGW-w64)
 
-1. Ouvrez le dossier du projet dans **CLion** ou Visual Studio.
-2. CMake détecte automatiquement la configuration et les bibliothèques SDL 1.2 fournies dans `cmake/sdl12`.
-3. Lancez la cible `pendu`.
+1. Ouvrez le dossier du projet dans **CLion** (toolchain MinGW).
+2. Au premier chargement, CMake télécharge automatiquement les SDK officiels SDL 3 et SDL3_ttf
+   (versions et empreintes SHA-256 fixées dans `CMakeLists.txt`). Si SDL 3 est déjà installé, il est utilisé à la place.
+3. Lancez la cible `pendu` : les DLL SDL sont copiées à côté de l'exécutable.
 
 ### Sous Windows (MinGW-w64 via MSYS2)
 
 ```bash
-pacman -S mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-SDL mingw-w64-x86_64-SDL_ttf
+pacman -S mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja
 
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ./build/pendu.exe
 ```
+
+### Version
+
+La version affichée dans le menu se règle avec `-DPENDU_VERSION=x.y.z` (par défaut `2.0`). Les releases GitHub
+de cette branche sont créées par les tags `sdl3-vX.Y` : la version du tag est utilisée pour l'application et l'installeur.
 
 ## Structure du Projet
 
@@ -60,7 +69,7 @@ cmake --build build
 Hangman_SDL/
 ├── .github/workflows/       # Intégration continue (CI/CD Linux & Windows)
 ├── assets/                  # Ressources libres de droits (images, sons, polices, données)
-├── cmake/                   # Outils CMake et bibliothèques SDL 1.2 Windows
+
 ├── innosetup/               # Script d'installation Inno Setup
 ├── source/                  # Code source réorganisé et modulaire
 │   ├── main.cpp             # Point d'entrée et menu principal

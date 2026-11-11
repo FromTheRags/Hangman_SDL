@@ -12,11 +12,10 @@
 namespace multiplayer {
 
 static int select_player_count() {
-    renderer::resize(renderer::SCREEN_WIDTH, renderer::SCREEN_HEIGHT);
     bool choosing = true;
 
     while (choosing) {
-        SDL_Surface* bg = assets::get_image("fond_multi.bmp");
+        SDL_Texture* bg = assets::get_image("fond_multi.bmp");
         if (bg) {
             renderer::blit(bg, 0, 0);
         } else {
@@ -51,7 +50,7 @@ static int select_player_count() {
         renderer::draw_text_centered(btn_font, "4 JOUEURS", renderer::COLOR_WHITE, 625 + btn_w / 2, y + 20);
 
         // Return button
-        SDL_Surface* ret = assets::get_image("retour.bmp");
+        SDL_Texture* ret = assets::get_image("retour.bmp");
         if (ret) renderer::blit(ret, 30, 510);
         renderer::draw_text(sub_font, "Retour au menu principal (Échap)", renderer::COLOR_GRAY, 110, 535);
 
@@ -62,23 +61,23 @@ static int select_player_count() {
             if (renderer::handle_common_event(event)) {
                 break;
             }
-            if (event.type == SDL_QUIT) {
+            if (event.type == SDL_EVENT_QUIT) {
                 return 0;
-            } else if (event.type == SDL_KEYDOWN) {
-                if (event.key.keysym.sym == SDLK_ESCAPE) {
+            } else if (event.type == SDL_EVENT_KEY_DOWN) {
+                if (event.key.key == SDLK_ESCAPE) {
                     audio::play_sound(audio::SOUND_CLICK);
                     return 0;
-                } else if (event.key.keysym.sym == SDLK_2 || event.key.keysym.sym == SDLK_KP2) {
+                } else if (event.key.key == SDLK_2 || event.key.key == SDLK_KP_2) {
                     audio::play_sound(audio::SOUND_CLICK);
                     return 2;
-                } else if (event.key.keysym.sym == SDLK_3 || event.key.keysym.sym == SDLK_KP3) {
+                } else if (event.key.key == SDLK_3 || event.key.key == SDLK_KP_3) {
                     audio::play_sound(audio::SOUND_CLICK);
                     return 3;
-                } else if (event.key.keysym.sym == SDLK_4 || event.key.keysym.sym == SDLK_KP4) {
+                } else if (event.key.key == SDLK_4 || event.key.key == SDLK_KP_4) {
                     audio::play_sound(audio::SOUND_CLICK);
                     return 4;
                 }
-            } else if (event.type == SDL_MOUSEBUTTONUP) {
+            } else if (event.type == SDL_EVENT_MOUSE_BUTTON_UP) {
                 int mx = event.button.x;
                 int my = event.button.y;
 
@@ -111,7 +110,7 @@ static bool input_secret_word(int player_turn, std::string& out_word) {
     bool typing = true;
 
     while (typing) {
-        SDL_Surface* bg = assets::get_image("fond_multi.bmp");
+        SDL_Texture* bg = assets::get_image("fond_multi.bmp");
         if (bg) {
             renderer::blit(bg, 0, 0);
         } else {
@@ -127,7 +126,7 @@ static bool input_secret_word(int player_turn, std::string& out_word) {
         renderer::draw_text_centered(title_font, prompt, renderer::COLOR_GOLD, 475, 42);
 
         // Input box (802x67 centered at x=74, y=118)
-        SDL_Surface* box = assets::get_image("back_motmys_util.bmp");
+        SDL_Texture* box = assets::get_image("back_motmys_util.bmp");
         if (box) {
             renderer::blit(box, 74, 118);
         } else {
@@ -152,7 +151,7 @@ static bool input_secret_word(int player_turn, std::string& out_word) {
         renderer::draw_text_centered(hint_font, "Seules les lettres de l'alphabet (A-Z) et accents sont acceptés", renderer::COLOR_GOLD, 475, 224);
 
         // Display the full hangman artwork (350x320) centered below the instructions
-        SDL_Surface* hm_full = assets::get_image("9.bmp");
+        SDL_Texture* hm_full = assets::get_image("9.bmp");
         if (hm_full) {
             renderer::blit(hm_full, 300, 256);
         }
@@ -164,13 +163,13 @@ static bool input_secret_word(int player_turn, std::string& out_word) {
             if (renderer::handle_common_event(event)) {
                 break;
             }
-            if (event.type == SDL_QUIT) {
+            if (event.type == SDL_EVENT_QUIT) {
                 return false;
-            } else if (event.type == SDL_KEYDOWN) {
-                if (event.key.keysym.sym == SDLK_ESCAPE) {
+            } else if (event.type == SDL_EVENT_KEY_DOWN) {
+                if (event.key.key == SDLK_ESCAPE) {
                     audio::play_sound(audio::SOUND_CLICK);
                     return false;
-                } else if (event.key.keysym.sym == SDLK_RETURN || event.key.keysym.sym == SDLK_KP_ENTER) {
+                } else if (event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER) {
                     if (utf8::length(out_word) >= 3) {
                         audio::play_sound(audio::SOUND_CLICK);
                         return true;
@@ -178,7 +177,7 @@ static bool input_secret_word(int player_turn, std::string& out_word) {
                         audio::play_sound(audio::SOUND_WRONG);
                     }
                     break;
-                } else if (event.key.keysym.sym == SDLK_BACKSPACE) {
+                } else if (event.key.key == SDLK_BACKSPACE) {
                     if (!out_word.empty()) {
                         auto chars_list = utf8::split_chars(out_word);
                         chars_list.pop_back();
@@ -187,31 +186,22 @@ static bool input_secret_word(int player_turn, std::string& out_word) {
                         audio::play_sound(audio::SOUND_CLICK);
                     }
                     break;
-                } else {
-                    // Check Unicode character typed
-                    uint16_t u = event.key.keysym.unicode;
-                    std::string ch;
-                    if (u != 0) {
-                        ch = utf8::from_unicode(u);
-                    } else if (event.key.keysym.sym >= SDLK_a && event.key.keysym.sym <= SDLK_z) {
-                        ch = std::string(1, 'A' + (event.key.keysym.sym - SDLK_a));
-                    }
-
-                    if (!ch.empty()) {
-                        ch = utf8::to_upper(ch);
-                        // STRICT VALIDATION: Only allow letters and their accents (no " = ? symbols etc.)
-                        if (utf8::is_alpha(ch)) {
-                            if (utf8::length(out_word) < 20) {
-                                out_word += ch;
-                                audio::play_sound(audio::SOUND_CLICK);
-                            }
-                        } else {
-                            // Reject invalid character with audible wrong sound
-                            audio::play_sound(audio::SOUND_WRONG);
-                        }
-                    }
-                    break;
                 }
+            } else if (event.type == SDL_EVENT_TEXT_INPUT) {
+                // Typed text arrives as UTF-8 (accents included)
+                for (const auto& ch : utf8::split_chars(utf8::to_upper(event.text.text))) {
+                    // STRICT VALIDATION: Only allow letters and their accents (no " = ? symbols etc.)
+                    if (utf8::is_alpha(ch)) {
+                        if (utf8::length(out_word) < 20) {
+                            out_word += ch;
+                            audio::play_sound(audio::SOUND_CLICK);
+                        }
+                    } else {
+                        // Reject invalid character with audible wrong sound
+                        audio::play_sound(audio::SOUND_WRONG);
+                    }
+                }
+                break;
             }
         }
     }
@@ -221,7 +211,6 @@ static bool input_secret_word(int player_turn, std::string& out_word) {
 
 // Guessing round
 static bool play_guessing_round(int guesser_player, const std::string& secret_word, int& out_score_earned) {
-    renderer::resize(950, 600);
     int strikes_left = 9;
     std::set<std::string> guessed_letters;
     std::set<std::string> wrong_letters;
@@ -229,10 +218,32 @@ static bool play_guessing_round(int guesser_player, const std::string& secret_wo
 
     auto secret_chars = utf8::split_chars(secret_word);
     bool round_active = true;
+
+    // Registers a guessed letter; returns true when it was new (state changed)
+    auto guess_letter = [&](const std::string& letter) -> bool {
+        if (letter.empty() || !utf8::is_alpha(letter) || guessed_letters.count(letter)) return false;
+        guessed_letters.insert(letter);
+        bool hit = false;
+        for (const auto& sc : secret_chars) {
+            if (utf8::letters_match(sc, letter)) {
+                hit = true;
+                break;
+            }
+        }
+        if (hit) {
+            audio::play_sound(audio::SOUND_RIGHT);
+            correct_letters.insert(letter);
+        } else {
+            audio::play_sound(audio::SOUND_WRONG);
+            wrong_letters.insert(letter);
+            strikes_left--;
+        }
+        return true;
+    };
     out_score_earned = 0;
 
     while (round_active) {
-        SDL_Surface* bg = assets::get_image("nice.bmp");
+        SDL_Texture* bg = assets::get_image("nice.bmp");
         if (bg) {
             renderer::blit(bg, 0, 0);
         } else {
@@ -244,7 +255,7 @@ static bool play_guessing_round(int guesser_player, const std::string& secret_wo
         if (hangman_step < 1) hangman_step = 1;
         if (hangman_step > 9) hangman_step = 9;
         std::string hm_name = std::to_string(hangman_step) + ".bmp";
-        SDL_Surface* hm_surf = assets::get_image(hm_name);
+        SDL_Texture* hm_surf = assets::get_image(hm_name);
         if (hm_surf) {
             renderer::blit(hm_surf, 20, 20);
         }
@@ -286,7 +297,7 @@ static bool play_guessing_round(int guesser_player, const std::string& secret_wo
         if (all_found) {
             audio::play_sound(audio::SOUND_WIN);
             out_score_earned = 100 + strikes_left * 10;
-            SDL_Surface* win_banner = assets::get_image("backspace.bmp");
+            SDL_Texture* win_banner = assets::get_image("backspace.bmp");
             if (win_banner) renderer::blit(win_banner, 0, 160);
             renderer::draw_text_centered(title_font, "VICTOIRE ! MOT TROUVE !", renderer::COLOR_GOLD, 475, 220);
             renderer::draw_text_centered(info_font, "Points gagnes : " + std::to_string(out_score_earned) + "  (Appuyez sur une touche)", renderer::COLOR_WHITE, 475, 270);
@@ -295,15 +306,15 @@ static bool play_guessing_round(int guesser_player, const std::string& secret_wo
             SDL_Event ev;
             while (SDL_WaitEvent(&ev)) {
                 if (renderer::handle_common_event(ev)) continue;
-                if (ev.type == SDL_QUIT) return false;
-                if (ev.type == SDL_KEYDOWN || ev.type == SDL_MOUSEBUTTONUP) break;
+                if (ev.type == SDL_EVENT_QUIT) return false;
+                if (ev.type == SDL_EVENT_KEY_DOWN || ev.type == SDL_EVENT_MOUSE_BUTTON_UP) break;
             }
             return true;
         }
 
         if (strikes_left <= 0) {
             audio::play_sound(audio::SOUND_WRONG);
-            SDL_Surface* def_banner = assets::get_image("backspace.bmp");
+            SDL_Texture* def_banner = assets::get_image("backspace.bmp");
             if (def_banner) renderer::blit(def_banner, 0, 160);
             renderer::draw_text_centered(title_font, "PENDU ! DEFAITE !", renderer::COLOR_RED, 475, 220);
             renderer::draw_text_centered(info_font, "Le mot etait : " + secret_word + "  (Appuyez sur une touche)", renderer::COLOR_WHITE, 475, 270);
@@ -312,8 +323,8 @@ static bool play_guessing_round(int guesser_player, const std::string& secret_wo
             SDL_Event ev;
             while (SDL_WaitEvent(&ev)) {
                 if (renderer::handle_common_event(ev)) continue;
-                if (ev.type == SDL_QUIT) return false;
-                if (ev.type == SDL_KEYDOWN || ev.type == SDL_MOUSEBUTTONUP) break;
+                if (ev.type == SDL_EVENT_QUIT) return false;
+                if (ev.type == SDL_EVENT_KEY_DOWN || ev.type == SDL_EVENT_MOUSE_BUTTON_UP) break;
             }
             return true;
         }
@@ -325,64 +336,26 @@ static bool play_guessing_round(int guesser_player, const std::string& secret_wo
             if (renderer::handle_common_event(event)) {
                 break;
             }
-            if (event.type == SDL_QUIT) {
+            if (event.type == SDL_EVENT_QUIT) {
                 return false;
-            } else if (event.type == SDL_KEYDOWN) {
-                if (event.key.keysym.sym == SDLK_ESCAPE) {
+            } else if (event.type == SDL_EVENT_KEY_DOWN) {
+                if (event.key.key == SDLK_ESCAPE) {
                     audio::play_sound(audio::SOUND_CLICK);
                     return false;
                 }
-                uint16_t u = event.key.keysym.unicode;
-                std::string typed_char;
-                if (u != 0) {
-                    typed_char = utf8::to_upper(utf8::from_unicode(u));
-                } else if (event.key.keysym.sym >= SDLK_a && event.key.keysym.sym <= SDLK_z) {
-                    typed_char = std::string(1, 'A' + (event.key.keysym.sym - SDLK_a));
+            } else if (event.type == SDL_EVENT_TEXT_INPUT) {
+                bool changed = false;
+                for (const auto& typed_char : utf8::split_chars(utf8::to_upper(event.text.text))) {
+                    changed = guess_letter(typed_char) || changed;
                 }
-
-                if (!typed_char.empty() && utf8::is_alpha(typed_char) && !guessed_letters.count(typed_char)) {
-                    guessed_letters.insert(typed_char);
-                    bool hit = false;
-                    for (const auto& sc : secret_chars) {
-                        if (utf8::letters_match(sc, typed_char)) {
-                            hit = true;
-                            break;
-                        }
-                    }
-                    if (hit) {
-                        audio::play_sound(audio::SOUND_RIGHT);
-                        correct_letters.insert(typed_char);
-                    } else {
-                        audio::play_sound(audio::SOUND_WRONG);
-                        wrong_letters.insert(typed_char);
-                        strikes_left--;
-                    }
-                    break;
-                }
-            } else if (event.type == SDL_MOUSEBUTTONUP) {
+                if (changed) break;
+            } else if (event.type == SDL_EVENT_MOUSE_BUTTON_UP) {
                 int mx = event.button.x;
                 int my = event.button.y;
 
                 char clicked_letter = renderer::get_clicked_key(mx, my);
                 if (clicked_letter != 0) {
-                    std::string l_str(1, clicked_letter);
-                    if (!guessed_letters.count(l_str)) {
-                        guessed_letters.insert(l_str);
-                        bool hit = false;
-                        for (const auto& sc : secret_chars) {
-                            if (utf8::letters_match(sc, l_str)) {
-                                hit = true;
-                                break;
-                            }
-                        }
-                        if (hit) {
-                            audio::play_sound(audio::SOUND_RIGHT);
-                            correct_letters.insert(l_str);
-                        } else {
-                            audio::play_sound(audio::SOUND_WRONG);
-                            wrong_letters.insert(l_str);
-                            strikes_left--;
-                        }
+                    if (guess_letter(std::string(1, clicked_letter))) {
                         break;
                     }
                 }
@@ -421,11 +394,10 @@ void run_multiplayer_game() {
         }
 
         // Show Scoreboard & Options to chain / replay words or restart
-        renderer::resize(renderer::SCREEN_WIDTH, renderer::SCREEN_HEIGHT);
         bool viewing_results = true;
 
         while (viewing_results) {
-            SDL_Surface* bg = assets::get_image("fond_multi.bmp");
+            SDL_Texture* bg = assets::get_image("fond_multi.bmp");
             if (bg) {
                 renderer::blit(bg, 0, 0);
             } else {
@@ -493,7 +465,7 @@ void run_multiplayer_game() {
             renderer::draw_text_centered(sub_font, "Enchainez les mots pour accumuler vos scores sur plusieurs manches !", renderer::COLOR_GRAY, 475, 520);
 
             // Return icon at bottom-left
-            SDL_Surface* ret = assets::get_image("retour.bmp");
+            SDL_Texture* ret = assets::get_image("retour.bmp");
             if (ret) renderer::blit(ret, 25, 520);
 
             renderer::present();
@@ -503,21 +475,21 @@ void run_multiplayer_game() {
                 if (renderer::handle_common_event(event)) {
                     break;
                 }
-                if (event.type == SDL_QUIT) {
+                if (event.type == SDL_EVENT_QUIT) {
                     return;
-                } else if (event.type == SDL_KEYDOWN) {
-                    if (event.key.keysym.sym == SDLK_ESCAPE) {
+                } else if (event.type == SDL_EVENT_KEY_DOWN) {
+                    if (event.key.key == SDLK_ESCAPE) {
                         audio::play_sound(audio::SOUND_CLICK);
                         viewing_results = false;
                         match_running = false;
                         break;
-                    } else if (event.key.keysym.sym == SDLK_r || event.key.keysym.sym == SDLK_RETURN || event.key.keysym.sym == SDLK_KP_ENTER) {
+                    } else if (event.key.key == SDLK_R || event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER) {
                         // Replay / chain words while keeping scores!
                         audio::play_sound(audio::SOUND_CLICK);
                         viewing_results = false;
                         match_round++;
                         break;
-                    } else if (event.key.keysym.sym == SDLK_n) {
+                    } else if (event.key.key == SDLK_N) {
                         // Reset scores and restart match
                         audio::play_sound(audio::SOUND_CLICK);
                         std::fill(scores.begin(), scores.end(), 0);
@@ -525,7 +497,7 @@ void run_multiplayer_game() {
                         viewing_results = false;
                         break;
                     }
-                } else if (event.type == SDL_MOUSEBUTTONUP) {
+                } else if (event.type == SDL_EVENT_MOUSE_BUTTON_UP) {
                     int mx = event.button.x;
                     int my = event.button.y;
 

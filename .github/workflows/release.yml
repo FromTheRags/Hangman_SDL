@@ -1,135 +1,38 @@
 name: Release
 
+# SDL 3 branch: a tag sdl3-v* (for example sdl3-v3.0) builds every package
+# (reusing build.yml) and publishes them as a GitHub release.
 on:
   push:
     tags:
-      - 'v*'
-      - '-v*'
-      - '!*beta*'
-      - '!*-beta*'
+      - 'sdl3-v*'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build-linux:
-    name: Build Linux Package
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Install SDL 1.2 & SDL_ttf dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libsdl1.2-dev libsdl-ttf2.0-dev cmake ninja-build
-
-      - name: Configure CMake
-        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPENDU_VERSION="${GITHUB_REF_NAME#v}"
-
-      - name: Build project
-        run: cmake --build build --config Release
-
-      - name: Package Linux Artifact
-        run: |
-          mkdir -p dist/pendu-linux
-          cp build/pendu dist/pendu-linux/
-          cp -r assets dist/pendu-linux/
-          cp LICENSE OFL.txt README.md dist/pendu-linux/
-          cd dist && tar -czvf ../pendu-linux-x86_64.tar.gz pendu-linux
-
-      - name: Upload Linux Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: release-linux
-          path: pendu-linux-x86_64.tar.gz
-
-  build-windows:
-    name: Build Windows Package & Installer
-    runs-on: windows-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup MSYS2 MinGW-w64
-        uses: msys2/setup-msys2@v2
-        with:
-          msystem: MINGW64
-          update: true
-          install: >-
-            mingw-w64-x86_64-gcc
-            mingw-w64-x86_64-cmake
-            mingw-w64-x86_64-ninja
-            mingw-w64-x86_64-SDL
-            mingw-w64-x86_64-SDL_ttf
-
-      - name: Configure CMake
-        shell: msys2 {0}
-        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPENDU_VERSION="${GITHUB_REF_NAME#v}"
-
-      - name: Build project
-        shell: msys2 {0}
-        run: cmake --build build --config Release
-
-      - name: Package Windows Portable Zip
-        shell: msys2 {0}
-        run: |
-          mkdir -p dist/pendu-windows
-          cp build/pendu.exe dist/pendu-windows/
-          cp -r assets dist/pendu-windows/
-          cp LICENSE OFL.txt README.md dist/pendu-windows/
-          cmake -DEXECUTABLE="$PWD/build/pendu.exe" -DDESTINATION="$PWD/dist/pendu-windows" -DMINGW_BIN_DIR=/mingw64/bin -P cmake/CopyRuntimeDependencies.cmake
-          cd dist && cmake -E tar cf ../pendu-windows-x64.zip --format=zip pendu-windows
-
-      - name: Build Inno Setup Installer
-        shell: pwsh
-        run: |
-          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
-          $version = '${{ github.ref_name }}'.TrimStart('v')
-          & $iscc "/DMyAppVersion=$version" 'innosetup/pendu_script.iss'
-
-      - name: Upload Windows Portable Zip
-        uses: actions/upload-artifact@v4
-        with:
-          name: release-windows-zip
-          path: pendu-windows-x64.zip
-
-      - name: Upload Windows Installer
-        uses: actions/upload-artifact@v4
-        with:
-          name: release-windows-installer
-          path: dist/pendu-setup-*.exe
+  build:
+    uses: ./.github/workflows/build.yml
 
   publish-release:
     name: Create GitHub Release
-    needs: [build-linux, build-windows]
+    needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Download Linux Package
+      - name: Download all packages
         uses: actions/download-artifact@v4
         with:
-          name: release-linux
           path: release-assets
-
-      - name: Download Windows Portable Zip
-        uses: actions/download-artifact@v4
-        with:
-          name: release-windows-zip
-          path: release-assets
-
-      - name: Download Windows Installer
-        uses: actions/download-artifact@v4
-        with:
-          name: release-windows-installer
-          path: release-assets
+          merge-multiple: true
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          name: Pendu(view) ${{ github.ref_name }}
           files: release-assets/*
+          fail_on_unmatched_files: true
           generate_release_notes: true
           draft: false
           prerelease: false

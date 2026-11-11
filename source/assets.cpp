@@ -1,4 +1,5 @@
 #include "assets.h"
+#include "renderer.h"
 #include <unordered_map>
 #include <vector>
 #include <cstdio>
@@ -6,7 +7,7 @@
 
 namespace assets {
 
-static std::unordered_map<std::string, SDL_Surface*> g_image_cache;
+static std::unordered_map<std::string, SDL_Texture*> g_image_cache;
 static std::unordered_map<std::string, TTF_Font*> g_font_cache;
 
 static bool file_exists(const std::string& path) {
@@ -64,12 +65,7 @@ std::string resolve_path(const std::string& filename) {
     return filename;
 }
 
-SDL_Surface* get_image(const std::string& filename) {
-    auto it = g_image_cache.find(filename);
-    if (it != g_image_cache.end()) {
-        return it->second;
-    }
-
+SDL_Surface* load_surface(const std::string& filename) {
     std::string path = resolve_path(filename);
     SDL_Surface* surf = SDL_LoadBMP(path.c_str());
     if (!surf) {
@@ -77,38 +73,35 @@ SDL_Surface* get_image(const std::string& filename) {
         std::string bmp_path = resolve_path(replace_extension(filename, ".bmp"));
         surf = SDL_LoadBMP(bmp_path.c_str());
     }
-
     if (!surf) {
-        std::cerr << "Warning: Could not load image: " << filename 
-                  << " (resolved to " << path << ")" << std::endl;
-        return nullptr;
+        std::cerr << "Warning: Could not load image: " << filename
+                  << " (resolved to " << path << "): " << SDL_GetError() << std::endl;
     }
-
-    g_image_cache[filename] = surf;
     return surf;
 }
 
-SDL_Surface* get_image_keyed(const std::string& filename, Uint8 r, Uint8 g, Uint8 b) {
-    std::string key = filename + "@key";
-    auto it = g_image_cache.find(key);
+SDL_Texture* get_image(const std::string& filename) {
+    auto it = g_image_cache.find(filename);
     if (it != g_image_cache.end()) {
         return it->second;
     }
 
-    SDL_Surface* surf = get_image(filename);
+    SDL_Renderer* r = renderer::get_renderer();
+    if (!r) return nullptr;
+
+    SDL_Surface* surf = load_surface(filename);
     if (!surf) return nullptr;
 
-    // Create an independent surface copy to set the colorkey
-    SDL_Surface* copy = SDL_ConvertSurface(surf, surf->format, SDL_SWSURFACE);
-    if (copy) {
-        SDL_SetColorKey(copy, SDL_SRCCOLORKEY, SDL_MapRGB(copy->format, r, g, b));
-        g_image_cache[key] = copy;
-        return copy;
+    SDL_Texture* tex = SDL_CreateTextureFromSurface(r, surf);
+    SDL_DestroySurface(surf);
+    if (!tex) {
+        std::cerr << "Warning: Could not create texture for " << filename << ": " << SDL_GetError() << std::endl;
+        return nullptr;
     }
 
-    return surf;
+    g_image_cache[filename] = tex;
+    return tex;
 }
-
 TTF_Font* get_font(const std::string& font_name, int pt_size) {
     std::string key = font_name + ":" + std::to_string(pt_size);
     auto it = g_font_cache.find(key);
@@ -117,15 +110,15 @@ TTF_Font* get_font(const std::string& font_name, int pt_size) {
     }
 
     std::string path = resolve_path(font_name);
-    TTF_Font* font = TTF_OpenFont(path.c_str(), pt_size);
+    TTF_Font* font = TTF_OpenFont(path.c_str(), (float)pt_size);
 
     if (!font) {
         // Fallback to DejaVuSans-Bold or DejaVuSans
         std::string fallback = resolve_path("DejaVuSans-Bold.ttf");
-        font = TTF_OpenFont(fallback.c_str(), pt_size);
+        font = TTF_OpenFont(fallback.c_str(), (float)pt_size);
         if (!font) {
             fallback = resolve_path("DejaVuSans.ttf");
-            font = TTF_OpenFont(fallback.c_str(), pt_size);
+            font = TTF_OpenFont(fallback.c_str(), (float)pt_size);
         }
     }
 
@@ -157,7 +150,7 @@ TTF_Font* font_bold(int pt_size) {
 void clear() {
     for (auto& pair : g_image_cache) {
         if (pair.second) {
-            SDL_FreeSurface(pair.second);
+            SDL_DestroyTexture(pair.second);
         }
     }
     g_image_cache.clear();

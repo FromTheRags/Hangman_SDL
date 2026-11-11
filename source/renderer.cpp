@@ -5,319 +5,173 @@
 #include <algorithm>
 #include <vector>
 
-#if defined(_WIN32)
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#include <SDL_syswm.h>
-
-static WNDPROC s_original_wndproc = nullptr;
-
-static LRESULT CALLBACK GameWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
-    if (s_original_wndproc) {
-        return CallWindowProc(s_original_wndproc, hwnd, uMsg, wParam, lParam);
-    }
-    return DefWindowProc(hwnd, uMsg, wParam, lParam);
-}
-
-static void hook_window_maximize() {
-    SDL_SysWMinfo info;
-    SDL_VERSION(&info.version);
-    HWND hwnd = nullptr;
-    if (SDL_GetWMInfo(&info)) {
-        hwnd = info.window;
-    }
-    if (!hwnd) {
-        hwnd = GetActiveWindow();
-    }
-    if (hwnd) {
-        WNDPROC current_wndproc = (WNDPROC)GetWindowLongPtr(hwnd, GWLP_WNDPROC);
-        if (current_wndproc != (WNDPROC)GameWndProc) {
-            s_original_wndproc = current_wndproc;
-            SetWindowLongPtr(hwnd, GWLP_WNDPROC, (LONG_PTR)GameWndProc);
-        }
-        LONG_PTR style = GetWindowLongPtr(hwnd, GWL_STYLE);
-        style |= WS_MAXIMIZEBOX | WS_THICKFRAME;
-        SetWindowLongPtr(hwnd, GWL_STYLE, style);
-        SetWindowPos(hwnd, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
-    }
-}
-#endif
-
 namespace renderer {
 
-SDL_Surface* g_screen = nullptr;
-static SDL_Surface* s_real_screen = nullptr;
-static bool s_fullscreen = false;
-static int s_window_width = SCREEN_WIDTH;
-static int s_window_height = SCREEN_HEIGHT;
+static SDL_Window*   s_window = nullptr;
+static SDL_Renderer* s_renderer = nullptr;
+static TTF_TextEngine* s_text_engine = nullptr;
 
-static float s_scale = 1.0f;
-static int s_view_w = SCREEN_WIDTH;
-static int s_view_h = SCREEN_HEIGHT;
-static int s_offset_x = 0;
-static int s_offset_y = 0;
+// Persistent 950x600 canvas: every screen is drawn on it, then it is presented
+// to the window with letterboxing (SDL logical presentation).
+static SDL_Texture* s_canvas = nullptr;
 
-static void update_viewport() {
-    // Always trust the surface actually granted by SDL: the requested size may differ
-    // (fullscreen mode adjustment, window manager constraints...).
-    if (s_real_screen) {
-        s_window_width = s_real_screen->w;
-        s_window_height = s_real_screen->h;
-    }
-    if (s_window_width <= 0 || s_window_height <= 0) return;
-    float sx = (float)s_window_width / (float)SCREEN_WIDTH;
-    float sy = (float)s_window_height / (float)SCREEN_HEIGHT;
-    s_scale = std::min(sx, sy);
-    s_view_w = (int)(SCREEN_WIDTH * s_scale);
-    s_view_h = (int)(SCREEN_HEIGHT * s_scale);
-    s_offset_x = (s_window_width - s_view_w) / 2;
-    s_offset_y = (s_window_height - s_view_h) / 2;
+SDL_Renderer* get_renderer() {
+    return s_renderer;
 }
 
-// Nearest-neighbour scaling of one row/pixel type. T must match the destination bytes-per-pixel.
-template <typename T>
-static void scale_rows(const SDL_Surface* src, SDL_Surface* dst, int ox, int oy, int dw, int dh) {
-    const int sw = src->w;
-    const int sh = src->h;
-    const Uint8* src_base = static_cast<const Uint8*>(src->pixels);
-    Uint8* dst_base = static_cast<Uint8*>(dst->pixels);
-
-    std::vector<int> x_map(dw);
-    for (int x = 0; x < dw; ++x) {
-        x_map[x] = (x * sw) / dw;
+// Makes the canvas the current render target (drawing calls start from here).
+static bool begin_canvas() {
+    if (!s_renderer || !s_canvas) return false;
+    if (SDL_GetRenderTarget(s_renderer) != s_canvas) {
+        SDL_SetRenderTarget(s_renderer, s_canvas);
     }
-
-    for (int y = 0; y < dh; ++y) {
-        int sy = (y * sh) / dh;
-        const T* s_row = reinterpret_cast<const T*>(src_base + sy * src->pitch);
-        T* d_row = reinterpret_cast<T*>(dst_base + (oy + y) * dst->pitch) + ox;
-        for (int x = 0; x < dw; ++x) {
-            d_row[x] = s_row[x_map[x]];
-        }
-    }
+    return true;
 }
 
-static void scale_canvas_to_screen(SDL_Surface* src, SDL_Surface* dst, int ox, int oy, int dw, int dh) {
-    if (!src || !dst || dw <= 0 || dh <= 0) return;
-
-    // Never write outside of the destination surface.
-    if (ox < 0 || oy < 0 || ox + dw > dst->w || oy + dh > dst->h) return;
-
-    const int bpp = dst->format->BytesPerPixel;
-    if (bpp != 2 && bpp != 4) return;
-
-    // The canvas is 32-bit; if the window ended up with another pixel format (16-bit fallback),
-    // convert first so that raw pixel copies stay valid.
-    SDL_Surface* converted = nullptr;
-    SDL_Surface* source = src;
-    if (src->format->BytesPerPixel != bpp) {
-        converted = SDL_ConvertSurface(src, dst->format, SDL_SWSURFACE);
-        if (!converted) return;
-        source = converted;
-    }
-
-    if (SDL_MUSTLOCK(dst)) SDL_LockSurface(dst);
-    if (SDL_MUSTLOCK(source)) SDL_LockSurface(source);
-
-    if (bpp == 4) {
-        scale_rows<Uint32>(source, dst, ox, oy, dw, dh);
-    } else {
-        scale_rows<Uint16>(source, dst, ox, oy, dw, dh);
-    }
-
-    if (SDL_MUSTLOCK(source)) SDL_UnlockSurface(source);
-    if (SDL_MUSTLOCK(dst)) SDL_UnlockSurface(dst);
-
-    if (converted) SDL_FreeSurface(converted);
+// Draws the canvas into the window. The render target is left on the window so that
+// SDL can convert mouse coordinates (SDL_ConvertEventToRenderCoordinates).
+static void present_canvas() {
+    if (!s_renderer || !s_canvas) return;
+    SDL_SetRenderTarget(s_renderer, nullptr);
+    SDL_SetRenderDrawColor(s_renderer, 0, 0, 0, SDL_ALPHA_OPAQUE);
+    SDL_RenderClear(s_renderer);
+    SDL_RenderTexture(s_renderer, s_canvas, nullptr, nullptr);
+    SDL_RenderPresent(s_renderer);
 }
 
 bool is_fullscreen() {
-    return s_fullscreen;
+    return s_window && (SDL_GetWindowFlags(s_window) & SDL_WINDOW_FULLSCREEN) != 0;
 }
 
 void toggle_fullscreen() {
-    s_fullscreen = !s_fullscreen;
-    Uint32 flags = SDL_HWSURFACE | SDL_DOUBLEBUF | SDL_RESIZABLE | (s_fullscreen ? SDL_FULLSCREEN : 0);
-    SDL_Surface* new_screen = SDL_SetVideoMode(s_window_width, s_window_height, 32, flags);
-    if (!new_screen) {
-        flags = SDL_SWSURFACE | SDL_RESIZABLE | (s_fullscreen ? SDL_FULLSCREEN : 0);
-        new_screen = SDL_SetVideoMode(s_window_width, s_window_height, 16, flags);
-    }
-    if (new_screen) {
-        s_real_screen = new_screen;
-        update_viewport();
-#if defined(_WIN32)
-        hook_window_maximize();
-#endif
-    } else {
-        s_fullscreen = !s_fullscreen; // revert if failed
-    }
+    if (!s_window) return;
+    SDL_SetWindowFullscreen(s_window, !is_fullscreen());
+}
+
+void set_title(const std::string& title) {
+    if (s_window) SDL_SetWindowTitle(s_window, title.c_str());
 }
 
 bool handle_common_event(SDL_Event& event) {
-    if (event.type == SDL_VIDEORESIZE) {
-        int new_w = std::max(480, (int)event.resize.w);
-        int new_h = std::max(320, (int)event.resize.h);
-        s_window_width = new_w;
-        s_window_height = new_h;
-        Uint32 flags = SDL_HWSURFACE | SDL_DOUBLEBUF | SDL_RESIZABLE | (s_fullscreen ? SDL_FULLSCREEN : 0);
-        SDL_Surface* new_screen = SDL_SetVideoMode(new_w, new_h, 32, flags);
-        if (!new_screen) {
-            flags = SDL_SWSURFACE | SDL_RESIZABLE | (s_fullscreen ? SDL_FULLSCREEN : 0);
-            new_screen = SDL_SetVideoMode(new_w, new_h, 16, flags);
-        }
-        if (new_screen) {
-            s_real_screen = new_screen;
-            update_viewport();
-#if defined(_WIN32)
-            hook_window_maximize();
-#endif
-        }
-        return true; // Force redraw of current frame with new dimensions
-    }
-
-    if (event.type == SDL_KEYDOWN) {
-        if (event.key.keysym.sym == SDLK_F11 || 
-            ((event.key.keysym.mod & KMOD_ALT) && 
-             (event.key.keysym.sym == SDLK_RETURN || event.key.keysym.sym == SDLK_KP_ENTER))) {
-            toggle_fullscreen();
+    switch (event.type) {
+        case SDL_EVENT_WINDOW_EXPOSED:
+        case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+        case SDL_EVENT_WINDOW_RESTORED:
+        case SDL_EVENT_RENDER_TARGETS_RESET:
+        case SDL_EVENT_RENDER_DEVICE_RESET:
+            // Show the current canvas again (the back buffer content is undefined after a resize)
+            present_canvas();
             return true;
-        }
-    }
 
-    // Map mouse click and motion coordinates to 950x600 virtual canvas space
-    if (event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_MOUSEBUTTONUP) {
-        int vx = (int)((event.button.x - s_offset_x) / s_scale);
-        int vy = (int)((event.button.y - s_offset_y) / s_scale);
-        event.button.x = (Uint16)std::clamp(vx, 0, SCREEN_WIDTH - 1);
-        event.button.y = (Uint16)std::clamp(vy, 0, SCREEN_HEIGHT - 1);
-    } else if (event.type == SDL_MOUSEMOTION) {
-        int vx = (int)((event.motion.x - s_offset_x) / s_scale);
-        int vy = (int)((event.motion.y - s_offset_y) / s_scale);
-        event.motion.x = (Uint16)std::clamp(vx, 0, SCREEN_WIDTH - 1);
-        event.motion.y = (Uint16)std::clamp(vy, 0, SCREEN_HEIGHT - 1);
-    }
+        case SDL_EVENT_KEY_DOWN:
+            if (event.key.key == SDLK_F11 ||
+                ((event.key.mod & SDL_KMOD_ALT) &&
+                 (event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER))) {
+                if (!event.key.repeat) toggle_fullscreen();
+                return true;
+            }
+            break;
 
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        case SDL_EVENT_MOUSE_BUTTON_UP:
+        case SDL_EVENT_MOUSE_MOTION:
+            // Window coordinates -> logical 950x600 coordinates (letterboxing aware)
+            if (s_renderer) {
+                SDL_SetRenderTarget(s_renderer, nullptr);
+                SDL_ConvertEventToRenderCoordinates(s_renderer, &event);
+            }
+            break;
+
+        default:
+            break;
+    }
     return false;
 }
 
 bool init_video(int width, int height, const char* title) {
-    s_window_width = width;
-    s_window_height = height;
-    s_fullscreen = false; // Launch in WINDOWED mode by default
-
-    if (SDL_InitSubSystem(SDL_INIT_VIDEO) < 0) {
-        std::cerr << "SDL_InitSubSystem(VIDEO) failed: " << SDL_GetError() << std::endl;
+    if (!SDL_CreateWindowAndRenderer(title, width, height, SDL_WINDOW_RESIZABLE, &s_window, &s_renderer)) {
+        std::cerr << "Unable to create window/renderer: " << SDL_GetError() << std::endl;
         return false;
     }
 
-    SDL_Surface* icon = assets::get_image("pendu_caption.bmp");
+    SDL_SetRenderVSync(s_renderer, 1);
+    SDL_SetRenderLogicalPresentation(s_renderer, SCREEN_WIDTH, SCREEN_HEIGHT, SDL_LOGICAL_PRESENTATION_LETTERBOX);
+    SDL_SetWindowMinimumSize(s_window, 480, 320);
+
+    s_canvas = SDL_CreateTexture(s_renderer, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET,
+                                 SCREEN_WIDTH, SCREEN_HEIGHT);
+    if (!s_canvas) {
+        std::cerr << "Unable to create canvas texture: " << SDL_GetError() << std::endl;
+        shutdown();
+        return false;
+    }
+
+    s_text_engine = TTF_CreateRendererTextEngine(s_renderer);
+    if (!s_text_engine) {
+        std::cerr << "Unable to create text engine: " << SDL_GetError() << std::endl;
+        shutdown();
+        return false;
+    }
+
+    // Text input events (SDL_EVENT_TEXT_INPUT) deliver typed characters as UTF-8
+    SDL_StartTextInput(s_window);
+
+    SDL_Surface* icon = assets::load_surface("pendu_caption.bmp");
     if (icon) {
-        SDL_WM_SetIcon(icon, nullptr);
+        SDL_SetWindowIcon(s_window, icon);
+        SDL_DestroySurface(icon);
     }
-    SDL_WM_SetCaption(title, nullptr);
-
-    // Create 950x600 virtual drawing canvas
-    if (!g_screen) {
-        g_screen = SDL_CreateRGBSurface(SDL_SWSURFACE, SCREEN_WIDTH, SCREEN_HEIGHT, 32, 0x00FF0000, 0x0000FF00, 0x000000FF, 0);
-    }
-
-    // Create physical window in windowed mode with standard resizing controls
-    Uint32 flags = SDL_HWSURFACE | SDL_DOUBLEBUF | SDL_RESIZABLE;
-    s_real_screen = SDL_SetVideoMode(width, height, 32, flags);
-    if (!s_real_screen) {
-        flags = SDL_SWSURFACE | SDL_RESIZABLE;
-        s_real_screen = SDL_SetVideoMode(width, height, 16, flags);
-    }
-
-    if (!s_real_screen || !g_screen) {
-        std::cerr << "Unable to set video mode: " << SDL_GetError() << std::endl;
-        return false;
-    }
-
-    update_viewport();
-
-#if defined(_WIN32)
-    hook_window_maximize();
-#endif
 
     return true;
 }
 
 void shutdown() {
-    if (g_screen) {
-        SDL_FreeSurface(g_screen);
-        g_screen = nullptr;
+    if (s_text_engine) {
+        TTF_DestroyRendererTextEngine(s_text_engine);
+        s_text_engine = nullptr;
     }
-    // s_real_screen is owned by SDL (released by SDL_Quit), never freed manually.
-    s_real_screen = nullptr;
-}
-
-void resize(int width, int height) {
-    (void)width;
-    (void)height;
-    // Logical canvas is always fixed at 950x600; physical window handles resizing cleanly without resets!
+    if (s_canvas) {
+        SDL_DestroyTexture(s_canvas);
+        s_canvas = nullptr;
+    }
+    if (s_renderer) {
+        SDL_DestroyRenderer(s_renderer);
+        s_renderer = nullptr;
+    }
+    if (s_window) {
+        SDL_DestroyWindow(s_window);
+        s_window = nullptr;
+    }
 }
 
 void present() {
-    if (!g_screen || !s_real_screen) return;
-
-    if (s_window_width == SCREEN_WIDTH && s_window_height == SCREEN_HEIGHT) {
-        SDL_BlitSurface(g_screen, nullptr, s_real_screen, nullptr);
-    } else {
-        // Clear black bars if aspect ratio doesn't perfectly match
-        if (s_offset_x > 0) {
-            SDL_Rect left_bar = {0, 0, (Uint16)s_offset_x, (Uint16)s_real_screen->h};
-            SDL_Rect right_bar = {(Sint16)(s_offset_x + s_view_w), 0, (Uint16)(s_real_screen->w - (s_offset_x + s_view_w)), (Uint16)s_real_screen->h};
-            SDL_FillRect(s_real_screen, &left_bar, 0);
-            SDL_FillRect(s_real_screen, &right_bar, 0);
-        }
-        if (s_offset_y > 0) {
-            SDL_Rect top_bar = {0, 0, (Uint16)s_real_screen->w, (Uint16)s_offset_y};
-            SDL_Rect bottom_bar = {0, (Sint16)(s_offset_y + s_view_h), (Uint16)s_real_screen->w, (Uint16)(s_real_screen->h - (s_offset_y + s_view_h))};
-            SDL_FillRect(s_real_screen, &top_bar, 0);
-            SDL_FillRect(s_real_screen, &bottom_bar, 0);
-        }
-        scale_canvas_to_screen(g_screen, s_real_screen, s_offset_x, s_offset_y, s_view_w, s_view_h);
-    }
-    SDL_Flip(s_real_screen);
+    if (!begin_canvas()) return;
+    present_canvas();
 }
 
-void blit(SDL_Surface* src, int x, int y) {
-    if (!src || !g_screen) return;
-    SDL_Rect dst;
-    dst.x = static_cast<Sint16>(x);
-    dst.y = static_cast<Sint16>(y);
-    SDL_BlitSurface(src, nullptr, g_screen, &dst);
-}
-
-void blit_rect(SDL_Surface* src, const SDL_Rect* src_rect, int x, int y) {
-    if (!src || !g_screen) return;
-    SDL_Rect dst;
-    dst.x = static_cast<Sint16>(x);
-    dst.y = static_cast<Sint16>(y);
-    SDL_BlitSurface(src, const_cast<SDL_Rect*>(src_rect), g_screen, &dst);
+void blit(SDL_Texture* src, int x, int y) {
+    if (!src || !begin_canvas()) return;
+    float w = 0.0f, h = 0.0f;
+    SDL_GetTextureSize(src, &w, &h);
+    SDL_FRect dst = {(float)x, (float)y, w, h};
+    SDL_RenderTexture(s_renderer, src, nullptr, &dst);
 }
 
 void fill(Uint8 r, Uint8 g, Uint8 b) {
-    if (!g_screen) return;
-    Uint32 color = SDL_MapRGB(g_screen->format, r, g, b);
-    SDL_FillRect(g_screen, nullptr, color);
+    if (!begin_canvas()) return;
+    SDL_SetRenderDrawColor(s_renderer, r, g, b, SDL_ALPHA_OPAQUE);
+    SDL_RenderClear(s_renderer);
 }
 
 void fill_rect(int x, int y, int w, int h, Uint8 r, Uint8 g, Uint8 b) {
-    if (!g_screen || w <= 0 || h <= 0) return;
-    SDL_Rect rect;
-    rect.x = static_cast<Sint16>(x);
-    rect.y = static_cast<Sint16>(y);
-    rect.w = static_cast<Uint16>(w);
-    rect.h = static_cast<Uint16>(h);
-    Uint32 color = SDL_MapRGB(g_screen->format, r, g, b);
-    SDL_FillRect(g_screen, &rect, color);
+    if (w <= 0 || h <= 0 || !begin_canvas()) return;
+    SDL_FRect rect = {(float)x, (float)y, (float)w, (float)h};
+    SDL_SetRenderDrawColor(s_renderer, r, g, b, SDL_ALPHA_OPAQUE);
+    SDL_RenderFillRect(s_renderer, &rect);
 }
 
 void draw_rect(int x, int y, int w, int h, Uint8 r, Uint8 g, Uint8 b, int border_width) {
-    if (!g_screen || border_width <= 0 || w <= 0 || h <= 0) return;
+    if (border_width <= 0 || w <= 0 || h <= 0) return;
     // Top
     fill_rect(x, y, w, border_width, r, g, b);
     // Bottom
@@ -328,30 +182,31 @@ void draw_rect(int x, int y, int w, int h, Uint8 r, Uint8 g, Uint8 b, int border
     fill_rect(x + w - border_width, y + border_width, border_width, h - 2 * border_width, r, g, b);
 }
 
-void draw_text(TTF_Font* font, const std::string& text, SDL_Color color, int x, int y) {
-    if (!font || !g_screen || text.empty()) return;
-    SDL_Surface* text_surf = TTF_RenderUTF8_Blended(font, text.c_str(), color);
-    if (text_surf) {
-        SDL_Rect dst;
-        dst.x = static_cast<Sint16>(x);
-        dst.y = static_cast<Sint16>(y);
-        SDL_BlitSurface(text_surf, nullptr, g_screen, &dst);
-        SDL_FreeSurface(text_surf);
+int text_width(TTF_Font* font, const std::string& text) {
+    int w = 0, h = 0;
+    if (font && !text.empty()) {
+        TTF_GetStringSize(font, text.c_str(), 0, &w, &h);
     }
+    return w;
+}
+
+void draw_text(TTF_Font* font, const std::string& text, SDL_Color color, int x, int y) {
+    if (!font || !s_text_engine || text.empty() || !begin_canvas()) return;
+    TTF_Text* t = TTF_CreateText(s_text_engine, font, text.c_str(), 0);
+    if (!t) return;
+    TTF_SetTextColor(t, color.r, color.g, color.b, color.a);
+    TTF_DrawRendererText(t, (float)x, (float)y);
+    TTF_DestroyText(t);
 }
 
 void draw_text_centered(TTF_Font* font, const std::string& text, SDL_Color color, int center_x, int top_y) {
-    if (!font || !g_screen || text.empty()) return;
-    int w = 0, h = 0;
-    TTF_SizeUTF8(font, text.c_str(), &w, &h);
-    draw_text(font, text, color, center_x - w / 2, top_y);
+    if (!font || text.empty()) return;
+    draw_text(font, text, color, center_x - text_width(font, text) / 2, top_y);
 }
 
 void draw_text_right(TTF_Font* font, const std::string& text, SDL_Color color, int right_x, int top_y) {
-    if (!font || !g_screen || text.empty()) return;
-    int w = 0, h = 0;
-    TTF_SizeUTF8(font, text.c_str(), &w, &h);
-    draw_text(font, text, color, right_x - w, top_y);
+    if (!font || text.empty()) return;
+    draw_text(font, text, color, right_x - text_width(font, text), top_y);
 }
 
 bool point_in_rect(int x, int y, int rx, int ry, int rw, int rh) {
@@ -410,7 +265,7 @@ char get_clicked_key(int mouse_x, int mouse_y) {
 }
 
 void draw_keyboard(const std::set<std::string>& correct, const std::set<std::string>& wrong) {
-    SDL_Surface* kbd = assets::get_image("clavier.bmp");
+    SDL_Texture* kbd = assets::get_image("clavier.bmp");
     if (kbd) {
         blit(kbd, 330, 420);
     }
@@ -433,7 +288,7 @@ void draw_keyboard(const std::set<std::string>& correct, const std::set<std::str
             draw_rect(k.rect.x, k.rect.y, k.rect.w, k.rect.h, 175, 55, 60, 2);
             fill_rect(k.rect.x + 2, k.rect.y + 2, k.rect.w - 4, 1, 215, 100, 105);
             // Dimmed letter
-            SDL_Color dim_col = {180, 145, 150};
+            SDL_Color dim_col = {180, 145, 150, 255};
             draw_text_centered(font_key, l_str, dim_col, k.rect.x + k.rect.w / 2, k.rect.y + 7);
         }
     }

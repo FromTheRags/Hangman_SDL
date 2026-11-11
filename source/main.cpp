@@ -1,51 +1,11 @@
-#if defined(_MSC_VER) && (_MSC_VER >= 1900)
-#include <cstdio>
-extern "C" {
-    FILE * __cdecl __iob_func(void)
-    {
-        return __acrt_iob_func(0);
-    }
-}
-#endif
-
 #include <cstdlib>
 #include <cstdio>
 #include <iostream>
+#include <string>
 
-#if defined(_WIN32)
-#include <windows.h>
-#endif
-
-#define SDL_MAIN_HANDLED
-#if defined(__APPLE__)
-    #include <SDL/SDL.h>
-    #include <SDL/SDL_ttf.h>
-#elif defined(__linux__) || defined(__unix__)
-    #if __has_include(<SDL/SDL.h>)
-        #include <SDL/SDL.h>
-    #else
-        #include <SDL.h>
-    #endif
-    #if __has_include(<SDL/SDL_ttf.h>)
-        #include <SDL/SDL_ttf.h>
-    #else
-        #include <SDL_ttf.h>
-    #endif
-#else
-    #if __has_include(<SDL/SDL.h>)
-        #include <SDL/SDL.h>
-    #else
-        #include <SDL.h>
-    #endif
-    #if __has_include(<SDL/SDL_ttf.h>)
-        #include <SDL/SDL_ttf.h>
-    #else
-        #include <SDL_ttf.h>
-    #endif
-#endif
-
-#undef main
-
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h> // provides the platform entry point (WinMain on Windows) for main()
+#include <SDL3_ttf/SDL_ttf.h>
 #include "renderer.h"
 #include "assets.h"
 #include "audio.h"
@@ -57,42 +17,33 @@ extern "C" {
 
 #include "version.h"
 
-#include <string>
-
-// "v2.0 - SDL 1.2.15" (SDL version actually linked at runtime)
+// "v2.0  -  SDL 3.4.18" (SDL version actually linked at runtime)
 static std::string build_version_label() {
-    std::string label = std::string("v") + PENDU_VERSION + "  -  SDL ";
-    const SDL_version* v = SDL_Linked_Version();
-    if (v) {
-        label += std::to_string((int)v->major) + "." + std::to_string((int)v->minor) + "." + std::to_string((int)v->patch);
-    } else {
-        label += std::to_string((int)SDL_MAJOR_VERSION) + "." + std::to_string((int)SDL_MINOR_VERSION) + "." + std::to_string((int)SDL_PATCHLEVEL);
-    }
-    return label;
+    const int v = SDL_GetVersion();
+    return std::string("v") + PENDU_VERSION + "  -  SDL " +
+           std::to_string(SDL_VERSIONNUM_MAJOR(v)) + "." +
+           std::to_string(SDL_VERSIONNUM_MINOR(v)) + "." +
+           std::to_string(SDL_VERSIONNUM_MICRO(v));
 }
 
 static int run_app(int argc, char* argv[]) {
     (void)argc;
     (void)argv;
 
-#if defined(_WIN32)
-    SDL_SetModuleHandle(GetModuleHandle(NULL));
-#endif
 
     // Initialize SDL subsystems
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_TIMER) < 0) {
+    SDL_SetAppMetadata("Pendu(view)", PENDU_VERSION, "fr.fache.pendu");
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
         std::cerr << "SDL_Init failed: " << SDL_GetError() << std::endl;
         return 1;
     }
 
-    if (TTF_Init() < 0) {
-        std::cerr << "TTF_Init failed: " << TTF_GetError() << std::endl;
+    if (!TTF_Init()) {
+        std::cerr << "TTF_Init failed: " << SDL_GetError() << std::endl;
         SDL_Quit();
         return 1;
     }
 
-    // Enable Unicode keyboard translation for accented character input
-    SDL_EnableUNICODE(1);
 
     // Initialize audio, trophies and video
     audio::init();
@@ -111,13 +62,12 @@ static int run_app(int argc, char* argv[]) {
     bool running = true;
     const std::string version_label = build_version_label();
     const std::string window_title = std::string("Pendu(view) ") + version_label;
-    SDL_WM_SetCaption(window_title.c_str(), nullptr);
+    renderer::set_title(window_title);
 
     while (running) {
-        renderer::resize(renderer::SCREEN_WIDTH, renderer::SCREEN_HEIGHT);
 
         // Draw title background (950x600)
-        SDL_Surface* bg = assets::get_image("demarrage_con_title.bmp");
+        SDL_Texture* bg = assets::get_image("demarrage_con_title.bmp");
         if (bg) {
             renderer::blit(bg, 0, 0);
         } else {
@@ -125,13 +75,13 @@ static int run_app(int argc, char* argv[]) {
         }
 
         // Draw menu panel at x=410, y=165
-        SDL_Surface* menu_surf = assets::get_image("menu.bmp");
+        SDL_Texture* menu_surf = assets::get_image("menu.bmp");
         if (menu_surf) {
             renderer::blit(menu_surf, 410, 165);
         }
 
         // Draw sound controls panel at x=40, y=440
-        SDL_Surface* sound_panel = assets::get_image("essai4.bmp");
+        SDL_Texture* sound_panel = assets::get_image("essai4.bmp");
         if (sound_panel) {
             renderer::blit(sound_panel, 40, 440);
         }
@@ -160,38 +110,38 @@ static int run_app(int argc, char* argv[]) {
             if (renderer::handle_common_event(event)) {
                 break;
             }
-            if (event.type == SDL_QUIT) {
+            if (event.type == SDL_EVENT_QUIT) {
                 running = false;
                 break;
-            } else if (event.type == SDL_KEYDOWN) {
-                if (event.key.keysym.sym == SDLK_ESCAPE) {
+            } else if (event.type == SDL_EVENT_KEY_DOWN) {
+                if (event.key.key == SDLK_ESCAPE) {
                     running = false;
                     break;
-                } else if (event.key.keysym.sym == SDLK_1 || event.key.keysym.sym == SDLK_c) {
+                } else if (event.key.key == SDLK_1 || event.key.key == SDLK_C) {
                     audio::play_sound(audio::SOUND_CLICK);
                     game::run_campaign();
                     break;
-                } else if (event.key.keysym.sym == SDLK_2 || event.key.keysym.sym == SDLK_m) {
+                } else if (event.key.key == SDLK_2 || event.key.key == SDLK_M) {
                     audio::play_sound(audio::SOUND_CLICK);
                     multiplayer::run_multiplayer_game();
                     break;
-                } else if (event.key.keysym.sym == SDLK_3 || event.key.keysym.sym == SDLK_d) {
+                } else if (event.key.key == SDLK_3 || event.key.key == SDLK_D) {
                     audio::play_sound(audio::SOUND_CLICK);
                     int ch_id = challenges::show_challenge_selection();
                     if (ch_id > 0) {
                         game::run_challenge(ch_id);
                     }
                     break;
-                } else if (event.key.keysym.sym == SDLK_4 || event.key.keysym.sym == SDLK_s) {
+                } else if (event.key.key == SDLK_4 || event.key.key == SDLK_S) {
                     audio::play_sound(audio::SOUND_CLICK);
                     scores::show_scores_screen();
                     break;
-                } else if (event.key.keysym.sym == SDLK_5 || event.key.keysym.sym == SDLK_t) {
+                } else if (event.key.key == SDLK_5 || event.key.key == SDLK_T) {
                     audio::play_sound(audio::SOUND_CLICK);
                     trophies::show_trophies_screen();
                     break;
                 }
-            } else if (event.type == SDL_MOUSEBUTTONUP) {
+            } else if (event.type == SDL_EVENT_MOUSE_BUTTON_UP) {
                 int mx = event.button.x;
                 int my = event.button.y;
 
@@ -276,14 +226,6 @@ static int run_app(int argc, char* argv[]) {
     return 0;
 }
 
-#if defined(_WIN32)
-extern "C" int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nCmdShow) {
-    (void)hInstance; (void)hPrevInstance; (void)lpCmdLine; (void)nCmdShow;
-    return run_app(__argc, __argv);
-}
-#endif
-
-#undef main
-extern "C" int main(int argc, char* argv[]) {
+int main(int argc, char* argv[]) {
     return run_app(argc, argv);
 }

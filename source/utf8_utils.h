@@ -31,9 +31,6 @@ bool letters_match(const std::string& a, const std::string& b);
 // Checks if a guessed letter matches a character in the secret word
 bool letter_matches_secret(const std::string& secret_char, const std::string& guess);
 
-// Converts a UCS-2 / UTF-16 code (such as from SDL_keysym.unicode) to UTF-8 string
-std::string from_unicode(uint16_t unicode_val);
-
 // Encodes a single Unicode codepoint into a UTF-8 string
 std::string codepoint_to_utf8(uint32_t cp);
 
