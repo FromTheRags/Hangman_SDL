@@ -46,8 +46,10 @@ cmake --build build
 
 ### Sous Windows (MinGW-w64 via MSYS2)
 
+MSYS2 ne fournit plus SDL_ttf pour SDL 1.2 : CMake utilise alors les bibliothèques SDL 1.2 fournies dans `cmake/sdl12`.
+
 ```bash
-pacman -S mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-SDL mingw-w64-x86_64-SDL_ttf
+pacman -S mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja
 
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
