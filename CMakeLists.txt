@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.21)
 project(Pendu LANGUAGES C CXX)
 
 # Application version shown in the main menu (override with -DPENDU_VERSION=x.y.z)
-set(PENDU_VERSION "2.0" CACHE STRING "Pendu(view) version string")
+set(PENDU_VERSION "1.0" CACHE STRING "Pendu(view) version string")
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

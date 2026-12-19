@@ -17,7 +17,7 @@
 
 #include "version.h"
 
-// "v2.0  -  SDL 3.4.18" (SDL version actually linked at runtime).
+// "v1.0  -  SDL 3.4.18" (SDL version actually linked at runtime).
 // Development builds ("dev-<sha>") are shown without the "v" prefix.
 static std::string build_version_label() {
     const int v = SDL_GetVersion();

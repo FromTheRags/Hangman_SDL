@@ -60,7 +60,7 @@ cmake --build build
 
 ### Version
 
-La version affichée dans le menu se règle avec `-DPENDU_VERSION=x.y.z` (par défaut `2.0`). Les releases GitHub
+La version affichée dans le menu se règle avec `-DPENDU_VERSION=x.y.z` (par défaut `1.0`). Les releases GitHub
 de cette branche sont créées par les tags `sdl3-vX.Y` : la version du tag est utilisée pour l'application et l'installeur.
 
 ## Structure du Projet
