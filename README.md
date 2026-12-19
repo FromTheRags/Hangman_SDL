@@ -56,6 +56,11 @@ cmake --build build
 ./build/pendu.exe
 ```
 
+### Version
+
+La version affichée dans le menu se règle avec `-DPENDU_VERSION=x.y.z` (par défaut `1.0`). Les releases GitHub
+de cette branche sont créées par les tags `vX.Y` : la version du tag est utilisée pour l'application et l'installeur.
+
 ## Structure du Projet
 
 ```

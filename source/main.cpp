@@ -59,7 +59,7 @@ extern "C" {
 
 #include <string>
 
-// "v2.0 - SDL 1.2.15" (SDL version actually linked at runtime).
+// "v1.0 - SDL 1.2.15" (SDL version actually linked at runtime).
 // Development builds ("dev-<sha>") are shown without the "v" prefix.
 static std::string build_version_label() {
     const std::string app_version = PENDU_VERSION;

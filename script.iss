@@ -1,5 +1,5 @@
 #define MyAppName "Pendu(view)"
-#define MyAppVersion "2.0"
+#define MyAppVersion "1.0"
 #define MyAppPublisher "Rémi Fache"
 #define MyAppExeName "pendu.exe"
 
