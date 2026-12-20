@@ -8,7 +8,7 @@ La version SDL 1.2 reste disponible sur la branche `master`.
 
 - **Gestion native UTF-8** : Prise en charge complète de la langue française avec accents (É, È, Ê, À, Ç, Ô, etc.), comptage précis de lettres et correspondance intelligente (folding d'accents).
 - **Modes de jeu complets** :
-  - **Campagne classique** : Enchaînement de mots, gestion de série et de score.
+  - **Campagne classique** : Enchaînement de mots, gestion de série et de score. Le joueur dispose de 3 vies : chaque mot perdu en coûte une, et la campagne s'arrête quand elles sont épuisées.
   - **Multijoueur (2 à 4 joueurs)** : Saisie de mot secret masqué au clavier et devinettes à tour de rôle.
   - **Défis** : Défi 15 mots, Défi 5 mots parfaits, Contre-la-montre (2 minutes).
   - **Tableau des scores** : Classement top 10 par mode avec saisie de pseudo.

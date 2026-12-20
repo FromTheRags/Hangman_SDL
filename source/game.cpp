@@ -180,7 +180,27 @@ enum RoundResult {
     RESULT_EXIT
 };
 
-static RoundResult play_one_word(int mode, const std::string& secret_word, int& total_score, int& streak, int time_limit_sec, int& elapsed_sec) {
+// Campaign: number of lives; each lost word costs one, the campaign ends at zero
+static const int CAMPAIGN_LIVES = 3;
+
+// Draws the lives as hearts (top-right, under the remaining errors)
+static void draw_lives(int lives) {
+    static const std::string heart = "\xE2\x99\xA5"; // U+2665
+    const SDL_Color lost_color = {80, 90, 110, 255};
+    TTF_Font* label_font = assets::font_text(18);
+    TTF_Font* heart_font = assets::font_bold(22);
+    const int heart_w = renderer::text_width(heart_font, heart);
+    const int gap = 4;
+    const int first_x = 920 - CAMPAIGN_LIVES * (heart_w + gap) + gap;
+    renderer::draw_text_right(label_font, "Vies :", renderer::COLOR_WHITE, first_x - 8, 56);
+    for (int i = 0; i < CAMPAIGN_LIVES; ++i) {
+        renderer::draw_text(heart_font, heart, (i < lives) ? renderer::COLOR_RED : lost_color,
+                            first_x + i * (heart_w + gap), 52);
+    }
+}
+
+// lives: remaining campaign lives, or -1 outside the campaign
+static RoundResult play_one_word(int mode, const std::string& secret_word, int& total_score, int& streak, int time_limit_sec, int& elapsed_sec, int lives = -1) {
     int strikes_left = 9;
     std::set<std::string> guessed_letters;
     std::set<std::string> wrong_letters;
@@ -270,6 +290,10 @@ static RoundResult play_one_word(int mode, const std::string& secret_word, int& 
         } else {
             std::string strikes_str = "Erreurs restantes : " + std::to_string(strikes_left);
             renderer::draw_text_right(info_font, strikes_str, (strikes_left <= 2) ? renderer::COLOR_RED : renderer::COLOR_GREEN, 920, 25);
+        }
+        if (lives >= 0) {
+            // The heart is shown as lost as soon as the word is lost (defeat banner)
+            draw_lives(strikes_left <= 0 ? lives - 1 : lives);
         }
 
         // Return button (68x68 at x=25, y=520)
@@ -390,9 +414,20 @@ static RoundResult play_one_word(int mode, const std::string& secret_word, int& 
 
             SDL_Texture* banner = assets::get_image("backspace.bmp");
             if (banner) renderer::blit(banner, 0, 160);
-            renderer::draw_text_centered(title_font, "PENDU ! DÉFAITE !", renderer::COLOR_RED, 475, 210);
+            const bool campaign_over = (lives == 1);
+            renderer::draw_text_centered(title_font, campaign_over ? "PENDU ! FIN DE LA CAMPAGNE !" : "PENDU ! DÉFAITE !",
+                                         renderer::COLOR_RED, 475, 210);
             renderer::draw_text_centered(word_font, secret_word, renderer::COLOR_GOLD, 475, 260);
-            renderer::draw_text_centered(info_font, "Appuyez sur une touche pour continuer", renderer::COLOR_WHITE, 475, 320);
+            if (lives > 0) {
+                const int lives_left = lives - 1;
+                std::string lives_str = campaign_over
+                    ? "Plus aucune vie  -  Score final : " + std::to_string(total_score) + " pts"
+                    : "Une vie perdue ! Il vous reste " + std::to_string(lives_left) + (lives_left > 1 ? " vies" : " vie");
+                renderer::draw_text_centered(info_font, lives_str, campaign_over ? renderer::COLOR_RED : renderer::COLOR_GOLD, 475, 315);
+                renderer::draw_text_centered(info_font, "Appuyez sur une touche pour continuer", renderer::COLOR_WHITE, 475, 350);
+            } else {
+                renderer::draw_text_centered(info_font, "Appuyez sur une touche pour continuer", renderer::COLOR_WHITE, 475, 320);
+            }
             renderer::present();
 
             SDL_Event ev;
@@ -462,13 +497,17 @@ void run_campaign() {
     int total_score = 0;
     int streak = 0;
     int elapsed = 0;
+    int lives = CAMPAIGN_LIVES;
 
-    while (true) {
+    while (lives > 0) {
         std::string secret = get_random_word();
-        RoundResult res = play_one_word(0, secret, total_score, streak, 0, elapsed);
+        RoundResult res = play_one_word(0, secret, total_score, streak, 0, elapsed, lives);
 
         if (res == RESULT_EXIT) {
             break;
+        }
+        if (res == RESULT_LOSS) {
+            lives--; // the campaign stops after the third lost word
         }
     }
 
